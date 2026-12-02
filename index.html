@@ -903,6 +903,7 @@ const stockBusy = new Set();
 function stockQuery(it) {
   const brand = (it.brand || "").toLowerCase(), title = (it.title || "").trim(), model = (it.model || "").trim();
   if (brand.includes("olight") || /\bolight\b/i.test(title)) return title ? { brand: "olight", model, title } : null;
+  if (/crescent|lufkin|nicholson|wiss|porter|apex/.test(brand)) return model ? { brand: "crescent", model, title } : null;
   if (brand.includes("milwaukee") || /\bmilwaukee\b/i.test(title) || (!brand && /^\d{4}-\d{2}|^\d{2}-\d{2}-\d{4}/.test(model))) return model ? { brand: "milwaukee", model, title } : null;
   return null;
 }
@@ -910,7 +911,7 @@ async function fetchStock(itemId, byHand) {
   const src = current && current.id === itemId ? (readForm(), current) : items.find((x) => x.id === itemId);
   if (!src || stockBusy.has(itemId)) return;
   const q = stockQuery(src);
-  if (!q) { if (byHand) toast("Stock photos work for Milwaukee (needs the model number) and Olight (needs the title)", 4500); return; }
+  if (!q) { if (byHand) toast("Stock photos work for Milwaukee and Crescent (need the model number) and Olight (needs the title)", 4500); return; }
   if (!relayReady()) { if (byHand) toast("Not connected – can't get a stock photo"); return; }
   if ((src.photos || []).length >= 8) { if (byHand) toast("8 photos is the Whatnot limit – remove one first"); return; }
   if (!byHand && ((src.photos || []).length || src.stockTried || src.stockRemoved)) return;

@@ -9,6 +9,8 @@
 //   POST /stock?model= the manufacturer's stock picture -> Shopify Files -> public URL
 //   GET  /lookup?code= product facts for a scanned UPC or typed model number
 //     Bundled Olight/Oknife list answers barcode and part number, including MSRP.
+//     Bundled Crescent list (Crescent, Lufkin, Nicholson, Wiss, H.K. Porter, APEX) answers
+//     barcode, case/carton barcode and catalog number, including MSRP.
 //     Never returns WRT cost or a selling price.
 //   POST /catalog     load the product list (facts only: no costs, no selling prices; MSRP allowed)
 //
@@ -26,6 +28,7 @@
 // Binding (Settings -> Bindings -> KV namespace): variable name INVENTORY
 
 import { lookupOlightCatalog, catalogFieldsLookLikeMoney } from "./olight_catalog.js";
+import { lookupCrescentCatalog, crescentPictureUrl } from "./crescent_catalog.js";
 
 const API_VERSION = "2026-07";
 const FILE_PREFIX = "pnc-";
@@ -136,6 +139,8 @@ async function lookupProduct(code, env) {
   if (!k || k.length > 40) return { found: false };
   const olight = lookupOlightCatalog(k);
   if (olight) return olight;
+  const crescent = lookupCrescentCatalog(k);
+  if (crescent) return crescent;
   const c = await loadCatalog(env);
   if (!c) return /[a-z]{3}/i.test(k) && (/olight/i.test(k) || /\s/.test(k)) ? olightFacts(k) : { found: false, reason: "No product list loaded" };
   const upc = /^\d+$/.test(k) ? k.replace(/^0+/, "") : c.byModel[k.toUpperCase()];
@@ -214,13 +219,21 @@ const STOCK_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/53
 
 async function stock(url, env) {
   const brand = String(url.searchParams.get("brand") || "").toLowerCase();
-  const found = brand.includes("olight") ? await olightPicture(url) : await milwaukeePicture(url);
+  const found = brand.includes("olight") ? await olightPicture(url)
+    : brand.includes("crescent") ? crescentPicture(url) : await milwaukeePicture(url);
   const img = await fetch(found.src, { headers: { "User-Agent": STOCK_UA, Accept: "image/jpeg,image/png,image/webp,image/*;q=0.8" } });
   if (img.status !== 200) throw fail(`The picture answered ${img.status}`, 502);
   const mimeType = (img.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw fail("No usable stock picture", 404);
   const bytes = await img.arrayBuffer();
   return storeImage(bytes, mimeType, url, env, "stock-");
+}
+
+// Crescent: the dealer's product picture recorded for that catalog number.
+function crescentPicture(url) {
+  const src = crescentPictureUrl(url.searchParams.get("model"));
+  if (!src) throw fail("No Crescent stock picture for this catalog number", 404);
+  return { src };
 }
 
 async function milwaukeePicture(url) {
